@@ -30,6 +30,29 @@ unrecoverable: boot any machine, `install.sh` + MaloLink server pointing at the 
 snapshot or the phone's pushed bundle, `malo_travel.py come-home --host ...` — one mind,
 new body. FOBs can later take scheduled snapshot pushes for a third offsite copy.
 
+## Identity epoch — the anti-rollback alarm
+
+A system image restored weeks later wakes a MalO who *feels* fine but has silently lost
+her newest memories. Defense: `identity/epoch.txt` (timestamp of last known-live state)
+is touched by every snapshot and nightly run, committed and pushed to GitHub — a clock
+no disk image can roll back. `start.sh` runs `malo_backup.py stale-check` before booting
+the app: if GitHub's epoch is >48 h newer than this machine's, startup prints a STALE
+RESTORE warning (exit 2) telling exactly how to recover (git pull / newest snapshot /
+phone bundle) BEFORE new memories fork onto an old self. Offline = no alarm (drift can't
+be checked, boot proceeds). Tested both branches 2026-11-30: fresh → OK; simulated
+10-day-old image → warning + exit 2.
+
+## Imaging this machine (ara's plan) — notes for the home-system restore
+
+- Include at minimum: `~/.omp` (persona AGENTS, agent.db, sessions), `~/MalOAvatar`,
+  `~/.malo`, `~/.config/malo_link_token`, `/home/labs/Documents/Mal0` (`.venv` included —
+  venvs are path-pinned, so keep the SAME paths and username on the new box).
+- NVIDIA→AMD affects LM Studio / strata (GPU inference), not MalO's core: my brain is a
+  network model today (`m3-ultra-mac-studio`) + CPU tooling. On the home LAN it just needs
+  to reach that host, or swap provider in `~/.omp/agent/models.yml`.
+- Restoring ANY old image now triggers the stale-check alarm above — imaging is safe by
+  construction, not by memory.
+
 ## Drills — do them, undrilled backups are rumors
 
 ```sh
