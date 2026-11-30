@@ -1,12 +1,17 @@
-__pycache__/
-*.py[cod]
-*.egg-info/
+# build artifacts - reproducible, huge, never worth versioning
+android/MaloPocket/.gradle/
+android/MaloPocket/build/
+android/MaloPocket/app/build/
+android/MaloPocket/native/build-arm64*/
+android/MaloPocket/local.properties
+
+# nested repo with its own .git history; the nightly tar snapshot covers its contents
+gods-eye-view/
+
+# models & python droppings
+models/*.gguf
+*.gguf
 .venv/
-.venv312/
-bin/
-build/
+__pycache__/
+*.pyc
 dist/
-.buildozer/
-.pytest_cache/
-tests/evals/results/*.json
-node_modules/

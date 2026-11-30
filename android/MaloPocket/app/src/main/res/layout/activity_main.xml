@@ -1,0 +1,352 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pocket MalO — layout v2: cog settings menu, avatar rail (status + headpats above
+     the portrait at bottom-left), chat shifted right to accommodate. Zero-dependency:
+     all stock views, no AndroidX/Material. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#FF14121A"
+    android:padding="10dp">
+
+    <!-- TOP BAR : dot | status (flex) | cog -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView android:id="@+id/tvDot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="●"
+            android:textSize="18sp"
+            android:textColor="#FF7C5CD6"/>
+
+        <TextView android:id="@+id/tvStatus"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="offline"
+            android:textSize="14sp"
+            android:textColor="#FFE8E4F0"/>
+
+        <TextView android:id="@+id/tvQueue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="12sp"
+            android:textColor="#FFE8D49F"
+            android:visibility="gone"/>
+
+        <!-- cog → settings submenu (host / token / connect / link) -->
+        <Button android:id="@+id/btnCog"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⚙"/>
+    </LinearLayout>
+
+    <!-- LINKED / LOCAL mode row (stays on the surface; only connection settings moved under cog) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="6dp">
+
+        <Button android:id="@+id/btnModeLinked"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="linked"/>
+
+        <Button android:id="@+id/btnModeLocal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:text="local"/>
+
+        <TextView android:id="@+id/tvModel"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textSize="12sp"
+            android:textColor="#FFB8B2CC"/>
+
+        <Button android:id="@+id/btnDownload"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="get model"
+            android:visibility="gone"/>
+    </LinearLayout>
+
+    <!-- CHAT pane : left avatar rail + right chat column (chat moved over) -->
+    <LinearLayout android:id="@+id/paneChat"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp">
+
+        <!-- avatar rail — status indicator + headpats ABOVE the portrait, which fills
+             this column's lower part = bottom-left quarter of the window -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_weight="3"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center_horizontal">
+
+            <TextView android:id="@+id/tvBrain"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="idle"
+                android:textSize="13sp"
+                android:textColor="#FF9FC2E8"
+                android:paddingTop="4dp"/>
+
+            <Button android:id="@+id/btnHeadpat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="headpats ♥"/>
+
+            <!-- Mini-MalO portrait — bottom-left of the window -->
+            <ImageView android:id="@+id/ivAvatarBig"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:contentDescription="Mini-MalO"
+                android:scaleType="fitCenter"/>
+        </LinearLayout>
+
+        <!-- chat column (moved right to accommodate the rail) -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_weight="7"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <ScrollView android:id="@+id/chatScroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+                <LinearLayout android:id="@+id/chatLog"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"/>
+            </ScrollView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <EditText android:id="@+id/etMsg"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:hint="message MalO…"
+                    android:maxLines="3"/>
+                <Button android:id="@+id/btnSend"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="send"/>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- SETTINGS pane : connection submenu behind the cog -->
+    <LinearLayout android:id="@+id/paneSettings"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:layout_marginTop="8dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="connection"
+            android:textSize="13sp"
+            android:textColor="#FFB8B2CC"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="6dp">
+
+            <EditText android:id="@+id/etHost"
+                android:layout_width="0dp"
+                android:layout_weight="3"
+                android:layout_height="wrap_content"
+                android:hint="host:port  e.g. 10.20.1.63:8377"
+                android:textSize="13sp"/>
+
+            <EditText android:id="@+id/etToken"
+                android:layout_width="0dp"
+                android:layout_weight="2"
+                android:layout_height="wrap_content"
+                android:hint="token"
+                android:textSize="13sp"/>
+
+            <Button android:id="@+id/btnConnect"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="connect"/>
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="background link service"
+            android:textSize="13sp"
+            android:textColor="#FFB8B2CC"/>
+
+        <Button android:id="@+id/btnLink"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="link off"/>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="travel (malo-bundle)"
+            android:textSize="13sp"
+            android:textColor="#FFB8B2CC"/>
+
+        <TextView android:id="@+id/tvBundle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="no bundle carried yet"
+            android:textSize="13sp"
+            android:textColor="#FF9A8FB8"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button android:id="@+id/btnCarry"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="carry me"/>
+
+            <Button android:id="@+id/btnDeliver"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="deliver me"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- TASKS pane -->
+    <LinearLayout android:id="@+id/paneTasks"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:layout_marginTop="8dp"
+        android:visibility="gone">
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+            <LinearLayout android:id="@+id/tasksList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"/>
+        </ScrollView>
+
+        <EditText android:id="@+id/etTaskTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="task title — what should home MalO do?"
+            android:maxLines="2"/>
+
+        <EditText android:id="@+id/etTaskDetail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="details (optional)"
+            android:maxLines="3"/>
+
+        <Button android:id="@+id/btnNewTask"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="queue task for home MalO"/>
+    </LinearLayout>
+
+    <!-- HOME pane -->
+    <LinearLayout android:id="@+id/paneHome"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:layout_marginTop="8dp"
+        android:visibility="gone">
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView android:id="@+id/tvHealth"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="13sp"
+                    android:typeface="monospace"/>
+
+                <Button android:id="@+id/btnShot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="fetch screenshot from home"/>
+
+                <ImageView android:id="@+id/ivShot"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:maxHeight="360dp"/>
+
+                <TextView android:id="@+id/tvState"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="12sp"
+                    android:typeface="monospace"/>
+            </LinearLayout>
+        </ScrollView>
+    </LinearLayout>
+
+    <!-- NAV -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="8dp">
+
+        <Button android:id="@+id/btnChat"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="chat"/>
+        <Button android:id="@+id/btnTasks"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="tasks"/>
+        <Button android:id="@+id/btnHome"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:text="home"/>
+    </LinearLayout>
+</LinearLayout>

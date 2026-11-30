@@ -23,7 +23,7 @@ limitation:
 5. **Install.** `install_package` puts the library or CLI there, then use it.
 6. **MCP.** `add_mcp_server` for browsers, APIs, anything maintained by someone
    else.
-7. **Self-edit.** `propose()` then `apply()` for what skills cannot express.
+7. **Self-edit.** `selfedit_propose()` then `apply()` for what skills cannot express.
 
 `capability_ladder` prints this list. `capability_probe` prints what is actually
 available right now.
@@ -165,7 +165,7 @@ loop means a syntax error — `restart_app()` and read the log.
 
 ## Proposing a change
 
-`propose(title, rationale, files)` with FULL file contents. Read the file first,
+`selfedit_propose(title, rationale, files)` with FULL file contents. Read the file first,
 never propose one you have not read.
 
 `apply(pid)` snapshots, installs, syntax-checks and runs the tests. A failure

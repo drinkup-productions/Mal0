@@ -12,6 +12,20 @@ DESKTOP_ONLY = {"screen_shot", "list_windows", "focus_window",
                 "mouse_move", "click", "scroll", "key", "type_text",
                 "uia_tree", "uia_find", "uia_act"}
 
+# Non-Windows hosts: expose only what the input backend actually supports.
+# On Wayland + ydotoold, screen capture and keyboard injection are verified
+# working; pointer motion is not applied to the global cursor by KWin, so
+# mouse_move/click/scroll stay hidden (see docs/host-control.md).
+POSIX_READY = {"screen_shot", "key", "type_text"}
+
+
+def _input_backend_ready():
+    try:
+        return current()._pick_input()[0] is not None
+    except Exception:
+        return False
+
+
 IMPL = {
     "read": core.read, "tail": core.tail, "write": core.write, "edit": core.edit,
     "bash": core.bash, "remember": core.remember, "forget": core.forget,
@@ -23,7 +37,7 @@ IMPL = {
     "uia_tree": uia.tree, "uia_find": uia.find, "uia_act": uia.act,
     "open_app": atools.open_app, "list_apps": atools.list_apps,
     "code_grep": sdev.code_grep, "run_tests": sdev.run_tests,
-    "propose": sdev.propose, "apply": sdev.apply, "proposals": sdev.proposals,
+    "selfedit_propose": sdev.propose, "apply": sdev.apply, "proposals": sdev.proposals,
     "discard": sdev.discard,
     "write_skill": stools.write_skill, "list_skills": stools.list_skills,
     "reload_skills": stools.reload_skills,
@@ -138,7 +152,7 @@ CORE_SPECS = [
            "limit": {"type": "integer"}}, ["pattern"]),
     _spec("run_tests", "Run the self-test command against your source.",
           {"timeout": {"type": "integer"}}, []),
-    _spec("propose", "Write a self-edit proposal. files maps repo path -> full new content.",
+    _spec("selfedit_propose", "Write a self-edit proposal. files maps repo path -> full new content.",
           {"title": {"type": "string"}, "rationale": {"type": "string"},
            "files": {"type": "object"}}, ["title", "rationale", "files"]),
     _spec("apply", "Install a proposal, snapshot originals, run tests, revert on failure.",
@@ -258,7 +272,7 @@ CORE_SPECS = [
            "args": {"type": "string", "description": "Space separated."},
            "tools": {"type": "array"}}, ["name", "command"]),
     _spec("remove_mcp_server", "Detach an MCP server.", {"name": {"type": "string"}}, ["name"]),
-    _spec("selfedit_unlock", "Set self_edit to apply so propose/apply can install.", {}, []),
+    _spec("selfedit_unlock", "Set self_edit to apply so selfedit_propose/apply can install.", {}, []),
     _spec("backup_list", "Recent file backups, newest first.",
           {"pattern": {"type": "string"}, "limit": {"type": "integer"}}, []),
     _spec("backup_restore", "Restore one backup by id.", {"row_id": {"type": "string"},
@@ -284,7 +298,8 @@ def all_specs():
     if name == "android":
         specs += ANDROID_SPECS
     if name != "windows":
-        specs = [s for s in specs if s["function"]["name"] not in DESKTOP_ONLY]
+        ready = POSIX_READY if _input_backend_ready() else set()
+        specs = [s for s in specs if s["function"]["name"] not in (DESKTOP_ONLY - ready)]
     seen, out = set(), []
     for s in specs:
         n = s["function"]["name"]

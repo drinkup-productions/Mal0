@@ -29,7 +29,8 @@ DEFAULT_CFG = {
     # `omp --mode rpc-ui` and speaks its JSONL RPC; see core/ompworker.py)
     "backend": "",
     "omp_bin": "",        # path to the omp binary (default: "omp" on PATH)
-    "omp_model": "",      # optional --model override for the OMP session
+    "omp_model": "",      # "provider/model-id" (or bare id): beats the model the
+                          # resumed session was pinned to; "" = keep OMP's choice
     "omp_args": [],       # extra raw CLI args, e.g. ["--provider", "x"]
     "omp_session": "",    # runtime: last OMP sessionFile, used to resume on respawn
     # behaviour

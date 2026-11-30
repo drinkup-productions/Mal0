@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# malo-serve — exec llama-server with the model tier chosen by malo-preflight.
+# Reads /etc/malo/tier.conf (EnvironmentFile format); restart this service after a
+# tier change to apply it (or reboot: first-boot flow handles it).
+set -eu
+
+die() { echo "malo-serve: $*" >&2; exit 1; }
+CONF="${MALO_TIER_CONF:-/etc/malo/tier.conf}"
+[ -f "$CONF" ] || die "no $CONF — run malo-preflight first"
+# shellcheck source=/dev/null
+. "$CONF"
+
+if [ -z "${TIER:-}" ]; then die "$CONF missing TIER"; fi
+if [ -z "${MODEL:-}" ] || [ ! -f "${MODEL}" ]; then die "model file missing: ${MODEL} (install.sh --models?)"; fi
+[ -n "${CTX:-}" ]  || die "$CONF missing CTX"
+[ -n "${NGL:-}" ]  || die "$CONF missing NGL"
+
+ARGS=(--model "$MODEL" --ctx-size "$CTX" --port "${PORT:-8080}" -ngl "$NGL")
+if [ -n "${MMPROJ:-}" ] && [ -f "$MMPROJ" ]; then ARGS+=(--mmproj "$MMPROJ"); fi
+if [ "${KV_TYPE:-auto}" != "auto" ]; then ARGS+=(--cache-type-k "$KV_TYPE" --cache-type-v "$KV_TYPE"); fi
+if [ "${FLASH_ATTN:-0}" = "1" ]; then ARGS+=(--flash-attn); fi
+
+echo "malo-serve: tier=$TIER model=$(basename "$MODEL") ctx=$CTX ngl=$NGL port=${PORT:-8080}"
+exec llama-server "${ARGS[@]}"

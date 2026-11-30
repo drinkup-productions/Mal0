@@ -1,10 +1,20 @@
 """UI-facing agent surface. Delegates to the supervised worker."""
 import json
+import os
 import threading
+import time
 
 from . import events as E
 from .log import log
 from .workerproc import Worker
+
+# MaloPocket link files (server: scripts/malo_link.py). POST /msg appends a
+# line to INBOX; the phone shows one chat bubble per line of OUTBOX. DORMANT
+# means "MalO is carried away on another machine" - messages must wait there
+# until come-home clears it, so exactly one brain answers at a time.
+INBOX = "/tmp/malo_inbox.txt"
+OUTBOX = "/tmp/malo_outbox.txt"
+DORMANT = os.path.expanduser("~/.malo/dormant")
 
 
 class Loop:
@@ -16,6 +26,9 @@ class Loop:
         self._seen = {}
         self.last_text = ""
         self._queue_n = 0
+        # True while the in-flight turn began from a phone message: its reply
+        # is echoed to OUTBOX when the turn completes (see _event "done").
+        self._phone_wait = False
 
     def start(self):
         # backend switch (config "backend"): "" keeps the legacy letta bridge
@@ -27,6 +40,7 @@ class Loop:
             Wcls = Worker
         self._worker = Wcls(self.cfg, self._event)
         if self._worker.start():
+            threading.Thread(target=self._pocket, daemon=True).start()
             return True
         self.bus.emit(E.ev(E.ERROR, text="worker failed to start"))
         return False
@@ -71,6 +85,50 @@ class Loop:
         if self._worker:
             self._worker.close()
 
+    # -- phone link (MaloPocket) ----------------------------------------
+    def _pocket(self):
+        """Wake path, inside the app so it survives reboots: lines malo_link
+        appends to INBOX become prompts; while DORMANT exists (I am being
+        carried elsewhere) nothing is consumed - messages wait on the file."""
+        try:
+            at = os.path.getsize(INBOX) if os.path.exists(INBOX) else 0
+        except OSError:
+            at = 0                      # start at EOF like `tail -n 0 -F`
+        while True:
+            time.sleep(2.0)
+            try:
+                if os.path.exists(DORMANT):
+                    continue
+                size = os.path.getsize(INBOX)
+            except OSError:
+                continue                # inbox file absent yet
+            if size < at:
+                at = 0                  # rotated/truncated - rescan from top
+            if size == at or not (self._worker and self._worker.alive()):
+                continue
+            try:
+                with open(INBOX, "rb") as f:
+                    f.seek(at)
+                    chunk = f.read()
+            except OSError:
+                continue
+            at = size
+            for line in chunk.decode("utf-8", "replace").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                log("pocket inbox: %s" % line[:120])
+                if self._worker.send("[from the phone] " + line):
+                    self._phone_wait = True
+
+    def _pocket_reply(self, text):
+        """One OUTBOX line per answered phone turn - that IS the reply bubble."""
+        try:
+            with open(OUTBOX, "a") as f:
+                f.write(" ".join(text.split()) + "\n")   # flatten to one line
+        except OSError as exc:
+            log("pocket outbox write failed: %s" % exc)
+
     # -- events --------------------------------------------------------
     def _delta(self, ident, full):
         before = self._seen.get(ident, 0)
@@ -103,6 +161,9 @@ class Loop:
                         self.bus.emit(E.ev(E.THINK, text="queued (%d)" % n))
             elif kind == "done":
                 self.last_text = m.get("text") or ""
+                if self._phone_wait and self.last_text:
+                    self._phone_wait = False
+                    self._pocket_reply(self.last_text)
                 self._seen.clear()
                 if not m.get("ok"):
                     self.bus.emit(E.ev(E.ERROR, text="%s %s"

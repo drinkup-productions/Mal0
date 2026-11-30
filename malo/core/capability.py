@@ -25,7 +25,7 @@ RUNGS = (
     ("mcp", "add_mcp_server() attaches an external MCP server, and its tools "
             "appear as name__tool. Best for browsers, APIs and anything with a "
             "maintained implementation."),
-    ("self-edit", "propose() then apply() changes your own source. Required for "
+    ("self-edit", "selfedit_propose() then apply() changes your own source. Required for "
                   "anything the skill loader cannot express: a new core tool, a "
                   "window change, a permission class."),
     ("ask", "Only after the six above: say which rung failed and why, and ask "

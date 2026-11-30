@@ -20,7 +20,7 @@ CLASS = {
     # system
     "notify": "system", "open_app": "system",
     # self-modification
-    "propose": "selfedit", "apply": "selfedit",
+    "selfedit_propose": "selfedit", "apply": "selfedit",
     "perchance_image": "network", "perchance_status": "network",
     "perchance_debug": "network",
     # screen

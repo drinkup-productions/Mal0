@@ -47,6 +47,15 @@ conversation — the OMP equivalent of Letta keeping agent/conversation state
 server-side. A failed resume clears the pointer and continues fresh instead
 of wedging.
 
+A session also carries the model it last used, and OMP validates that pin
+against its own catalog (models.yml), never against the live server: when a
+host's library drifts (model deleted or renamed upstream) the stale pin
+survives every resume and each prompt 400s with model_not_found. Two defences:
+cfg["omp_model"] ("provider/id") is sent as switch_session's provider+modelId
+override so an explicit choice beats the saved pin, and _heal_model() adopts
+one of the ids the provider lists in its own rejection text when a prompt still
+lands on a model the server doesn't serve.
+
 Permission mapping: Loop.run() sends "standard" while cfg.confirm is on,
 "unrestricted" when off. Approval mode is a per-process setting in OMP (no
 mid-session RPC command), so perm() respawns synchronously when the mapped
@@ -64,12 +73,15 @@ Host tools: after ready we read data.dumpTools from get_state and mount only
 the registry specs whose names do NOT collide with OMP builtins via
 set_host_tools (same {"name","label","description","parameters"} shape the
 letta bridge received as --tools-file; e.g. "bash"/"read"/"write" stay
-OMP's own, while screen/uia/vision/memory and friends get mounted). When OMP
-calls one of them it emits host_tool_call -> internal "tool"; Loop._event
-runs it via registry.run exactly as before (thread + timeout + 24k JSON cap)
-and answers with worker.tool_result(), which becomes a host_tool_result
-frame. Errors use the top-level isError flag so OMP surfaces them as tool
-errors to the model.
+OMP's own, while screen/uia/vision/memory and friends get mounted). dumpTools
+lists only *enabled* tools, so a builtin that exists but sits dormant (plan
+mode's "propose") passes this filter and OMP then rejects the whole batch;
+_on_response therefore drops whichever name it reports and remounts the rest
+instead of losing every host tool. When OMP calls one of them it emits
+host_tool_call -> internal "tool"; Loop._event runs it via registry.run exactly
+as before (thread + timeout + 24k JSON cap) and answers with
+worker.tool_result(), which becomes a host_tool_result frame. Errors use the
+top-level isError flag so OMP surfaces them as tool errors to the model.
 
 UI methods beyond binary confirms: select/confirm become approval events;
 input/editor are answered cancelled (fail closed); ask is answered cancelled
@@ -78,6 +90,7 @@ too, which makes OMP auto-answer every question with its recommended option
 methods (notify/setStatus/setWidget/setTitle/open_url) need no reply.
 """
 import os
+import re
 import threading
 
 from . import config
@@ -88,6 +101,15 @@ from .workerproc import Worker
 def _perm_flag(mode):
     """Map MalO permission names to OMP --approval-mode values."""
     return "yolo" if (mode or "") == "unrestricted" else "write"
+
+
+# set_host_tools rejects the whole batch naming one tool at a time; the loop in
+# _on_response peels those off until the rest mounts.
+_TOOL_CONFLICT = re.compile(r'RPC host tool "([^"]+)" conflicts')
+# LM Studio (and friends) answer a stale model with 400 + the ids it does have.
+_MODEL_GONE = re.compile(r"model_not_found|Invalid model identifier", re.I)
+_PAREN_GROUP = re.compile(r"\(([^()]*)\)")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:+/-]*$")
 
 
 class OmpWorker(Worker):
@@ -105,6 +127,10 @@ class OmpWorker(Worker):
         # so a respawn (crash recovery or perm change) picks it up in _argv().
         self._want_perm = "standard" if cfg.get("confirm") else "unrestricted"
         self._active_perm = None  # approval flag actually used by the live process
+        self._model = {}          # active model {provider,id} from get_state
+        self._pending_specs = []  # host tools still waiting to mount
+        self._dropped_names = []  # names OMP claimed, dropped from that batch
+        self._heals = 0           # model repairs attempted this process
 
     # -- spawning ---------------------------------------------------------
     def _sync_persona(self):
@@ -220,11 +246,35 @@ class OmpWorker(Worker):
         set_host_tools is sent from _on_response once get_state returns its
         dumpTools list, so colliding names can be filtered out first."""
         sf = self.cfg.get("omp_session") or ""
+        self._sw_override = False
         if sf and os.path.exists(sf):
+            cmd = {"id": "sw", "type": "switch_session", "sessionPath": sf}
+            # A session resumes on the model it last used, which outranks both
+            # --model and the role default; an explicit cfg choice has to be
+            # carried into the switch or a stale pin wins forever. OMP takes
+            # that as provider+modelId together, so only "provider/id" form.
+            sel = (self.cfg.get("omp_model") or "").strip()
+            if "/" in sel:
+                prov, mid = sel.split("/", 1)
+                cmd["provider"], cmd["modelId"] = prov.strip(), mid.strip()
+                self._sw_override = True
             # restore conversation; failure handled in _on_response (fresh start)
-            self._write({"id": "sw", "type": "switch_session", "sessionPath": sf})
+            self._write(cmd)
         # sequential after switch_session, so it reports the resumed session
         self._write({"id": "gs", "type": "get_state"})
+
+    def _mount_host_tools(self, builtins):
+        """Send set_host_tools with the specs OMP does not already own."""
+        all_specs = self._host_specs()
+        specs = [s for s in all_specs if s["name"] not in builtins]
+        skipped = len(all_specs) - len(specs)
+        if skipped:
+            log("omp host tools: skipped %d colliding with OMP builtins"
+                % skipped)
+        self._pending_specs = specs
+        self._dropped_names = []
+        if specs:
+            self._write({"id": "ht", "type": "set_host_tools", "tools": specs})
 
     def _on_response(self, msg):
         cmd = msg.get("command") or ""
@@ -232,15 +282,47 @@ class OmpWorker(Worker):
             err = str(msg.get("error") or "")
             log("omp %s failed: %s" % (cmd, err))
             if cmd == "switch_session":
+                if getattr(self, "_sw_override", False):
+                    # most likely our own override named a model OMP's catalog
+                    # doesn't know; retry bare so the conversation survives and
+                    # _heal_model fixes the model on first use instead
+                    self._sw_override = False
+                    log("omp resume with model override failed, retrying plain")
+                    self._write({"id": "sw2", "type": "switch_session",
+                                 "sessionPath": self.cfg.get("omp_session") or ""})
+                    return
                 # stale/broken pointer (file moved, model gone): go fresh
                 self.cfg["omp_session"] = ""
                 config.save()
                 self.on_event("log", {"text": "omp resume failed (%s), new session"
                                       % err[:200]})
+            elif cmd == "set_model":
+                # bad omp_model selector: the session keeps its current model,
+                # so say so instead of failing silently
+                self.on_event("log", {"text": "omp could not select %s (%s)"
+                                      % (self.cfg.get("omp_model"), err[:160])})
             elif cmd == "set_host_tools":
-                # usually a name collision; keep going without host tools
-                self.on_event("error", {"text": "host tools not mounted: %s"
-                                        % err[:200]})
+                # dumpTools only lists enabled tools, so a dormant OMP builtin
+                # (plan mode's "propose") slips past the filter and OMP then
+                # rejects the whole batch. Peel off the named tool and remount
+                # the rest rather than losing every host tool at once.
+                m = _TOOL_CONFLICT.search(err)
+                name = m.group(1) if m else ""
+                rest = [s for s in self._pending_specs if s["name"] != name]
+                if not name or len(rest) == len(self._pending_specs):
+                    self.on_event("error", {"text": "host tools not mounted: %s"
+                                                  % err[:200]})
+                    return
+                self._dropped_names.append(name)
+                log("omp host tool %r is OMP's own, dropping it" % name)
+                self._pending_specs = rest
+                if rest:
+                    self._write({"id": "ht", "type": "set_host_tools",
+                                 "tools": rest})
+                    return
+                self.on_event("log", {"text": "host tools skipped (OMP owns the "
+                                              "name): %s"
+                                      % ", ".join(sorted(set(self._dropped_names)))})
             return
         if cmd == "get_state":
             data = msg.get("data") or {}
@@ -248,18 +330,58 @@ class OmpWorker(Worker):
             if sf and sf != self.cfg.get("omp_session"):
                 self.cfg["omp_session"] = sf
                 config.save()
+            mo = data.get("model") or {}
+            self._model = {"provider": mo.get("provider") or "",
+                           "id": mo.get("id") or ""}
+            # a bare omp_model (no provider) can only be resolved now that the
+            # resumed session says which provider it is on
+            sel = (self.cfg.get("omp_model") or "").strip()
+            if sel and "/" not in sel and sel != self._model.get("id") \
+                    and self._model.get("provider"):
+                log("omp model: %s -> %s" % (self._model.get("id"), sel))
+                self._write({"id": "sm", "type": "set_model",
+                             "provider": self._model["provider"],
+                             "modelId": sel})
             # mount host tools, skipping names OMP already owns (dumpTools)
-            builtins = {t.get("name") for t in (data.get("dumpTools") or [])
-                        if isinstance(t, dict)}
-            all_specs = self._host_specs()
-            specs = [s for s in all_specs if s["name"] not in builtins]
-            skipped = len(all_specs) - len(specs)
-            if skipped:
-                log("omp host tools: skipped %d colliding with OMP builtins"
-                    % skipped)
-            if specs:
-                self._write({"id": "ht", "type": "set_host_tools",
-                             "tools": specs})
+            self._mount_host_tools({t.get("name") for t in (data.get("dumpTools") or [])
+                                    if isinstance(t, dict)})
+
+    def _heal_model(self, err):
+        """Move the session off a model the provider no longer serves.
+
+        OMP checks a resumed model against its own catalog (models.yml), never
+        against the live server, so an id deleted upstream keeps 400ing every
+        prompt. The rejection text lists what the host does serve; adopt one and
+        let set_model record the change in the session."""
+        if not _MODEL_GONE.search(err or "") or self._heals >= 3:
+            return
+        prov = self._model.get("provider") or ""
+        cur = self._model.get("id") or ""
+        ids = []
+        for grp in _PAREN_GROUP.findall(err):
+            if "=" in grp:  # the (type=... param=model code=...) trailer
+                continue
+            for tok in grp.replace("e.g.,", "").replace("e.g.", "").split(","):
+                tok = tok.strip()
+                if _MODEL_ID.match(tok) and "embed" not in tok.lower() \
+                        and tok != cur and tok not in ids:
+                    ids.append(tok)
+        want = (self.cfg.get("omp_model") or "").strip().rsplit("/", 1)[-1]
+        pick = ""
+        for cand in ([want] if want else []) + ids:
+            if cand and cand != cur:
+                pick = cand
+                break
+        if not pick or not prov:
+            log("omp model repair: nothing to switch to (%s)" % err[:160])
+            return
+        self._heals += 1
+        self._model = {"provider": prov, "id": pick}
+        log("omp model repair: %s/%s not served -> %s" % (prov, cur or "?", pick))
+        self.on_event("log", {"text": "%s no longer serves %s; switched to %s — "
+                                      "send that again" % (prov, cur or "?", pick)})
+        self._write({"id": "sm%d" % self._heals, "type": "set_model",
+                     "provider": prov, "modelId": pick})
 
     def _on_message(self, msg):
         m = msg.get("message") or {}
@@ -330,10 +452,13 @@ class OmpWorker(Worker):
         self._pending.discard(rid)
         status = msg.get("status") or "completed"
         m = {"ok": status in ("completed", "aborted"), "text": self._last_text}
+        if status == "completed":
+            self._heals = 0  # a served model earns the repair budget back
         if not m["ok"]:
             err = msg.get("error") or {}
             code = str(err.get("message") or msg.get("code") or status)
             m["code"] = code.splitlines()[0][:300]
+            self._heal_model(code)
         elif status == "aborted":
             m["stop"] = "aborted"
         # present the turn only when nothing of ours is still in flight; a

@@ -1,0 +1,13 @@
+[Unit]
+Description=MalO pre-flight: detect hardware tier, then start the model server
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StandardOutput=append:/var/log/malo/firstboot.log
+ExecStart=/usr/local/bin/malo-preflight
+ExecStartPost=/bin/sh -c 'systemctl enable --now malo-llama.service'
+
+[Install]
+WantedBy=multi-user.target

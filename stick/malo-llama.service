@@ -1,0 +1,14 @@
+[Unit]
+Description=MalO local LLM server (model tier from /etc/malo/tier.conf)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=-/etc/malo.env
+ExecStart=/usr/local/bin/malo-serve
+Restart=on-failure
+RestartSec=5
+Environment=LLAMA_LOG_LEVEL=warn
+
+[Install]
+WantedBy=multi-user.target

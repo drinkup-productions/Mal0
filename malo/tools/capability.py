@@ -68,4 +68,4 @@ def restart_selfdev():
     config.CFG["self_edit"] = "apply"
     config.save()
     return {"self_edit": "apply",
-            "note": "propose then apply now works; run_tests still gates every apply"}
+            "note": "selfedit_propose then apply now works; run_tests still gates every apply"}

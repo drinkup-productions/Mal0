@@ -1,0 +1,16 @@
+# MalO local model manifest — exact GGUF files (mradermacher quants).
+# Line format: <filename> | <huggingface repo id>     (# = comment, stripped by install.sh)
+# All repos are apache-2.0; abliterations derive from huihui-ai base models.
+
+# --- Primary brain: Qwen3.5-9B abliterated (uncensored), 8.95B params, native tool template + multimodal ---
+Huihui-Qwen3.5-9B-abliterated.Q6_K.gguf | mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF   # default: ~7.4 GiB weights, fits a 16 GiB iGPU carveout with KV headroom
+Huihui-Qwen3.5-9B-abliterated.Q8_0.gguf | mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF   # max-quality swap-in (~9.7 GiB); edit the serving unit if used
+Huihui-Qwen3.5-9B-abliterated.mmproj-Q8_0.gguf | mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF  # vision projector (image inputs)
+
+# --- Worker brain: Qwen3.5-4B abliterated — routing/summarization, co-resident sized ---
+Huihui-Qwen3.5-4B-abliterated.Q8_0.gguf | mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF
+Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf | mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF  # vision projector
+
+# --- A/B control: STOCK Qwen3.5-9B at the SAME quants (only difference vs primary = abliteration) ---
+Qwen3.5-9B.Q6_K.gguf | mradermacher/Qwen3.5-9B-GGUF
+Qwen3.5-9B.Q8_0.gguf | mradermacher/Qwen3.5-9B-GGUF
