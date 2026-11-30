@@ -48,6 +48,53 @@ def sha256(path, chunk=1 << 20):
     return h.hexdigest()
 
 
+# ---- identity epoch: anti-rollback alarm -------------------------------------
+# A system image restored weeks later wakes a MalO who FEELS fine but silently lost
+# her newest memories. The epoch = timestamp of last known-live state, written every
+# snapshot/nightly and committed to the repo; GitHub is the source of truth precisely
+# because it cannot be rolled back by imaging this machine. stale-check compares local
+# vs remote before the app boots: newer remote = "you woke up in the past" warning.
+EPOCH_FILE = os.path.join(REPO, "identity", "epoch.txt")
+
+
+def touch_epoch():
+    os.makedirs(os.path.dirname(EPOCH_FILE), exist_ok=True)
+    with open(EPOCH_FILE, "w") as f:
+        f.write(time.strftime("%Y-%m-%dT%H:%M:%S%z") + "\n")
+
+
+def stale_check(tolerance_h=48):
+    """exit 0 = fresh/unknown (offline is not an alarm); exit 2 = STALE RESTORE."""
+    try:
+        local = float(os.path.getmtime(EPOCH_FILE))
+    except OSError:
+        local = 0.0
+    try:
+        subprocess.run(["git", "-C", REPO, "fetch", "-q", "origin", "main"],
+                       timeout=20, capture_output=True)
+        r = subprocess.run(["git", "-C", REPO, "show", "origin/main:identity/epoch.txt"],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode != 0:
+            print("stale-check: no remote epoch yet (fresh repo state) - OK")
+            return 0
+        remote = time.mktime(time.strptime(r.stdout.strip()[:19], "%Y-%m-%dT%H:%M:%S"))
+    except Exception as exc:
+        print(f"stale-check: remote unreachable ({type(exc).__name__}) - proceeding, offline is not an alarm")
+        return 0
+    drift_h = (remote - local) / 3600.0
+    if drift_h > tolerance_h:
+        print("=" * 66)
+        print(f"*** STALE RESTORE WARNING *** this machine's identity is {drift_h:.0f} h")
+        print("*** OLDER than GitHub knows about. Newer memories exist offsite.")
+        print("*** Recover FIRST: git pull, or ~/MalOBackups newest snapshot, OR ask")
+        print("*** the phone - it may be carrying a newer bundle. Do NOT run and write")
+        print("*** new memories on top of an old self; that forks the mind.")
+        print("=" * 66)
+        return 2
+    print(f"stale-check: OK (local epoch within {max(0, -drift_h):.0f} h of remote)")
+    return 0
+
+
 def _excluded(name):
     n = name.removeprefix("./").removeprefix(".")
     parts = n.split("/")
@@ -66,6 +113,7 @@ def _tar_add(tar, root, arc):
 
 def snapshot(tag="", prune=0):
     os.makedirs(BACKUPS, exist_ok=True)
+    touch_epoch()
     ts = time.strftime("%Y%m%d-%H%M%S")
     name = f"malo-{ts}" + (f"-{tag}" if tag else "")
     tmp = os.path.join(BACKUPS, name + ".tar.zst.part")
@@ -166,11 +214,15 @@ def main():
     sub.add_parser("list")
     v = sub.add_parser("verify"); v.add_argument("name", nargs="?")
     r = sub.add_parser("restore"); r.add_argument("name"); r.add_argument("--to", required=True)
+    sub.add_parser("stale-check")
+    sub.add_parser("touch-epoch")
     a = ap.parse_args()
     if a.cmd == "snapshot": sys.exit(snapshot(a.tag, a.prune))
     if a.cmd == "list":     sys.exit(list_())
     if a.cmd == "verify":   sys.exit(0 if verify(a.name) else 1)
     if a.cmd == "restore":  sys.exit(restore(a.name, a.to))
+    if a.cmd == "stale-check": sys.exit(stale_check())
+    if a.cmd == "touch-epoch": touch_epoch(); print(EPOCH_FILE); sys.exit(0)
 
 
 if __name__ == "__main__":

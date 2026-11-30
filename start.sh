@@ -207,6 +207,11 @@ else
     say "WARNING: scripts/malo_link.py missing - phone link will be down"
 fi
 
+# ---- stale-restore alarm ---------------------------------------------------
+# GitHub holds the identity epoch (last known-live stamp). If this machine woke from
+# an OLD system image, warn loudly BEFORE a new day of memories forks onto old me.
+"$PY" "$ROOT/scripts/malo_backup.py" stale-check || say "WARNING: stale restore - recover newer self FIRST (git pull / ~/MalOBackups / phone bundle)"
+
 # ---- app -----------------------------------------------------------------
 if [ "$NOAPP" = 1 ]; then
     say "services ready - exiting (--no-app)"
