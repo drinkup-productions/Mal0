@@ -123,6 +123,7 @@ class MainActivity : Activity() {
         btnCog.setOnClickListener { toggleSettings() }
         btnHeadpat.setOnClickListener { headpat() }
         ivAvatarBig.setImageResource(R.drawable.malo_avatar)
+        startIdleMotion()
         btnChat.setOnClickListener { showPane(0) }
         btnTasks.setOnClickListener { showPane(1); applyTasksLast = true }
         btnHome.setOnClickListener { showPane(2); refreshHome() }
@@ -229,10 +230,40 @@ class MainActivity : Activity() {
         }
     }
 
+    // ---- idle motion rig ----------------------------------------------------
+    // Same soul as the home desktop rig: slow breathing scale, lazy sway, bob.
+    // A still portrait reads as a photo; a moving one reads as her. Headpats add
+    // a decaying bounce on top of the loop - one update listener owns every
+    // transform so animators never fight over properties.
+    private var patBounce = 0f
+
+    private fun startIdleMotion() {
+        val a = android.animation.ValueAnimator.ofFloat(0f, (2.0 * Math.PI).toFloat())
+        a.duration = 6600L
+        a.repeatCount = android.animation.ValueAnimator.INFINITE
+        a.interpolator = android.view.animation.LinearInterpolator()
+        a.addUpdateListener {
+            val t = it.animatedValue as Float
+            ivAvatarBig.pivotX = ivAvatarBig.width / 2f
+            ivAvatarBig.pivotY = ivAvatarBig.height * 0.9f
+            val br = kotlin.math.sin(t)
+            ivAvatarBig.scaleY = 1f + 0.011f * br
+            ivAvatarBig.scaleX = 1f - 0.007f * br
+            ivAvatarBig.rotation = 1.2f * kotlin.math.sin(t * 0.52f + 1f)
+            patBounce *= 0.93f
+            if (patBounce < 0.01f) patBounce = 0f
+            ivAvatarBig.translationY = 2.4f * kotlin.math.sin(t * 1.79f) - 26f * patBounce
+        }
+        a.start()
+    }
+
+    private fun bouncePat() { patBounce = 1f }
+
     /** Headpat — a gentle positive-reinforcement turn. LOCAL: Mini-MalO replies warmly and the
      *  affectionate exchange enters her history, conditioning later turns. LINKED: routes to home MalO. */
     private fun headpat() {
         setBrain("pats…")
+        bouncePat()
         if (getSharedPreferences("malo", MODE_PRIVATE).getString("mode", "linked") == "local") {
             when (local.state) {
                 "ready" -> Unit

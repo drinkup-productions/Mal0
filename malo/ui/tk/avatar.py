@@ -82,6 +82,9 @@ class AvatarRig:
         self._base_ang, self._base_rgb, self._base_alpha = 1e9, None, None
         self._base_ca, self._base_sa = 1.0, 0.0
         self.t = 0.0
+        self.br_ph = 0.0
+        self.mood = (0.6, 0.5, 0.35)
+        self._mood_t = 0.0
         self.last_t = time.time()
         self.mx = self.my = self.tmx = self.tmy = self.nod = 0.0
         self.ear_cur = {"L": 0.0, "R": 0.0}
@@ -170,6 +173,21 @@ class AvatarRig:
     def flap(self, ms):
         self.burst = max(self.burst, time.time() + ms / 1000.0)
 
+    def _mood(self, now):
+        """Presence mood shapes idle personality (cached ~2 s; never throws -
+        a broken presence file must not kill the face). Returns
+        (energy, warmth, restless) in 0..1."""
+        if now - getattr(self, "_mood_t", 0.0) > 2.0:
+            self._mood_t = now
+            try:
+                from ...core import presence
+                d = presence.load()
+                self.mood = (float(d.get("energy", 0.6)), float(d.get("warmth", 0.5)),
+                             float(d.get("restless", 0.35)))
+            except Exception:
+                self.mood = (0.6, 0.5, 0.35)
+        return self.mood
+
     def _pick(self):
         self.act = random.choice(ACTS)
         self.act_left = ACT_DUR[self.act]
@@ -199,13 +217,17 @@ class AvatarRig:
         dt = min(0.08, max(0.001, now - self.last_t))
         self.last_t = now
         self.t += dt
+        en, wm, rs = self._mood(now)          # energy / warmth / restless
+        self.br_ph += dt * (0.72 + 0.5 * en)  # phase accumulator: rate changes never pop
         self.mx += (self.tmx - self.mx) * 0.07
         self.my += (self.tmy - self.my) * 0.07
         self.nod += (0.0 - self.nod) * 0.22
         if self.raw is None:
             return
+        # low energy = ears slowly droop; calm mode ignores mood entirely
+        droop = 0.0 if self.calm else -8.0 * max(0.0, 0.55 - en) / 0.55
         for k in ("L", "R"):
-            self.ear_cur[k] += (self.ear_tgt[k] + self.twitch[k] - self.ear_cur[k]) * 0.14
+            self.ear_cur[k] += (self.ear_tgt[k] + self.twitch[k] + droop - self.ear_cur[k]) * 0.14
             self.twitch[k] *= 0.86
         self.open += (self.open_tgt - self.open) * (0.38 if self.open_tgt > self.open else 0.24)
         if self.talking or now < self.burst:
@@ -221,7 +243,7 @@ class AvatarRig:
         if self.act:
             self.act_left -= dt
             if self.act_left <= 0:
-                self.act, self.gap_left = None, random.uniform(2.4, 6.0)
+                self.act, self.gap_left = None, random.uniform(2.4, 6.0) * (1.35 - 0.7 * rs)
         else:
             self.gap_left -= dt
             if self.gap_left <= 0 and not self.calm and not self.talking and config.get("idle", True):
@@ -251,10 +273,11 @@ class AvatarRig:
         if self.calm:
             br = lean = shift = sway = bob = 0.0
         else:
-            br = math.sin(self.t * 0.95)
-            lean, shift = math.sin(self.t * 0.44) * 2.4, math.sin(self.t * 0.44) * 0.9
+            br = math.sin(self.br_ph)
+            lean, shift = (math.sin(self.t * 0.44) * 2.4 * (0.6 + 0.8 * wm),
+                           math.sin(self.t * 0.44) * 0.9)
             sway = math.sin(self.t * 0.83) * 0.9
-            bob = math.sin(self.t * 1.7) * 2.2 + math.sin(self.t * 0.61) * 1.3
+            bob = (math.sin(self.t * 1.7) * 2.2 + math.sin(self.t * 0.61) * 1.3) * (0.7 + 0.6 * en)
 
         ang = -(sway + shift) - self.add_tilt
         dx = self.mx + lean + self.add_dx
