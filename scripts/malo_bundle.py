@@ -24,24 +24,33 @@ import urllib.request
 
 VERSION = 1
 HOME = os.path.expanduser("~")
+# The repo is the parent of the scripts dir — scripts ship inside it, so the
+# repo location follows wherever the checkout lives (any OS). Override with MALO_REPO.
+REPO = os.environ.get(
+    "MALO_REPO", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# workspace root that holds .omp/AGENTS.md (persona/harness context)
+WORKSPACE = os.environ.get("MALO_WORKSPACE", os.path.expanduser("~/Projects"))
+# Avatar/identity assets are a sibling of the harness, not of this repo; override with MALO_AVATAR.
+AVATAR = os.environ.get("MALO_AVATAR", os.path.expanduser("~/MalOAvatar"))
 
 # (source abs path, bundle relpath) — identity + memory. Secrets excluded:
 # ~/.config/malo_link_token and mcp_servers.json are NEVER bundled.
+# Missing sources are skipped gracefully (os.path.exists check in _collect).
 SOURCES = [
-    (f"{HOME}/.omp/AGENTS.md",                        "harness/persona_AGENTS.md"),
-    ("/home/labs/Projects/.omp/AGENTS.md",            "workspace/repo_AGENTS.md"),
-    (f"{HOME}/.omp/agent/config.yml",                 "harness/config.yml"),
-    ("/home/labs/MalOAvatar/shutdown-notes.md",       "notes/shutdown-notes.md"),
-    ("/home/labs/Documents/Mal0/persona.md",          "project/persona.md"),
-    ("/home/labs/MalOAvatar/presence.json",           "avatar/presence.json"),
-    ("/home/labs/MalOAvatar/personas/malo/base.png",  "avatar/personas_malo_base.png"),
-    ("/home/labs/MalOAvatar/personas/malo/calib.json","avatar/personas_malo_calib.json"),
+    (f"{HOME}/.omp/AGENTS.md",          "harness/persona_AGENTS.md"),
+    (f"{WORKSPACE}/.omp/AGENTS.md",      "workspace/repo_AGENTS.md"),
+    (f"{HOME}/.omp/agent/config.yml",    "harness/config.yml"),
+    (f"{AVATAR}/shutdown-notes.md",      "notes/shutdown-notes.md"),
+    (f"{REPO}/persona.md",               "project/persona.md"),
+    (f"{AVATAR}/presence.json",          "avatar/presence.json"),
+    (f"{AVATAR}/personas/malo/base.png",  "avatar/personas_malo_base.png"),
+    (f"{AVATAR}/personas/malo/calib.json","avatar/personas_malo_calib.json"),
     # trained voice (LoRA, converted for llama.cpp); mind travels with its body -
     # skipped automatically until training produces it
-    ("/home/labs/MalOAvatar/lora/adapter/malo-lora.gguf", "lora/malo-lora.gguf"),
+    (f"{AVATAR}/lora/adapter/malo-lora.gguf", "lora/malo-lora.gguf"),
 ]
-DOCS_DIR = "/home/labs/Documents/Mal0/docs"        # -> project/docs/<name>
-SCRIPTS_DIR = "/home/labs/Documents/Mal0/scripts"  # -> workspace/scripts/<name> (source only)
+DOCS_DIR = os.path.join(REPO, "docs")     # -> project/docs/<name>
+SCRIPTS_DIR = os.path.join(REPO, "scripts")  # -> workspace/scripts/<name> (source only)
 SESSIONS_DIR = f"{HOME}/.omp/agent/sessions"       # -> sessions/<...>
 AGENT_DB = f"{HOME}/.omp/agent/agent.db"           # sqlite snapshot -> harness/agent.db
 

@@ -28,15 +28,32 @@ def log(msg):
 
 def current_default():
     try:
-        m = re.search(r"^\s*default:\s*(\S+)", open(CONFIG).read(), re.M)
-        return m.group(1) if m else None
+        txt = open(CONFIG).read()
     except OSError:
         return None
+    # format A: standalone default line (older OMP)
+    m = re.search(r"^\s*default:\s*([^\s#]+)", txt, re.M)
+    if m:
+        return m.group(1)
+    # format B: flow mapping on one line, e.g. modelRoles: { default: X }
+    m = re.search(r"default:\s*([^,}\s]+)", txt)
+    if m:
+        return m.group(1)
+    return None
 
 
 def set_default(val):
     txt = open(CONFIG).read()
-    new, n = re.subn(r"(?m)^(\s*default:\s*)\S+.*$", rf"\g<1>{val}", txt, count=1)
+    # format A: standalone default line
+    new, n = re.subn(r"(?m)^(\s*default:\s*)[^\s#]+.*$", rf"\g<1>{val}", txt, count=1)
+    if n == 1:
+        tmp = CONFIG + ".tmp"
+        with open(tmp, "w") as f:
+            f.write(new)
+        os.replace(tmp, CONFIG)
+        return True
+    # format B: flow mapping on one line
+    new, n = re.subn(r"default:\s*[^,}\s]+", f"default: {val}", txt, count=1)
     if n != 1:
         log(f"ERROR: could not rewrite default in {CONFIG}")
         return False

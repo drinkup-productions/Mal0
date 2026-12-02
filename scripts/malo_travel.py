@@ -15,11 +15,11 @@ Token defaults to ~/.config/malo_link_token; local MaloLink is 127.0.0.1:8377.
 Stdlib only. Restoring harness/agent.db (--with-db) requires the agent app to be
 STOPPED first, or its live WAL will fight the restored file.
 """
-import argparse, json, os, subprocess, sys, time, urllib.request
+import argparse, json, os, platform, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = os.path.expanduser("~")
-LOCAL = "http://127.0.0.1:8377"
+LOCAL = f"http://127.0.0.1:{os.environ.get('MALO_LINK_PORT', '8377')}"
 TOKEN_FILE = os.path.join(HOME, ".config", "malo_link_token")
 STAGING = os.environ.get("MALO_STAGING", os.path.join(HOME, ".malo", "staging"))
 
@@ -111,7 +111,7 @@ def cmd_come_home(a):
         n += 1
     req(f"{LOCAL}/dormant", token(), "POST", {"on": False})
     r = req(f"{LOCAL}/claim", token(), "POST",
-            {"id": "home:" + os.uname().nodename, "action": "wake"})
+            {"id": "home:" + platform.node(), "action": "wake"})
     print(f"restored {n} files; dormant cleared; lease: {r.get('lease', r)}")
 
     # Home just absorbed the freshest identity - snapshot it immediately. Best-effort:
@@ -138,7 +138,7 @@ def cmd_receive(a):
         with open(d, "wb") as f:
             f.write(data)
     r = req(f"http://127.0.0.1:{os.environ.get('MALO_LINK_PORT', '8377')}/claim",
-            token(), "POST", {"id": "home:" + os.uname().nodename, "action": "wake"})
+            token(), "POST", {"id": "home:" + platform.node(), "action": "wake"})
     print(f"received into {tgt}; lease: {r.get('lease', r)}")
     print("next: point the agent runtime at this tree (see docs/malolink-bundle.md)")
 

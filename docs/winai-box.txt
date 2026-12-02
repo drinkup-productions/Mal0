@@ -1,0 +1,2 @@
+username = chugs
+password = freedom

@@ -6,16 +6,16 @@ first run at ~/.config/malo_link_token (printed once to stdout as NEW_TOKEN=).
 
 Endpoints:
   GET  /            -> tiny chat page (works in a phone browser = instant "app")
-  POST /msg         -> {text} appended to /tmp/malo_inbox.txt (MalO's poller wakes on it)
+  POST /msg         -> {text} appended to <MALO_DATA>/inbox.txt (MalO's poller wakes on it)
   GET  /msgs?since=N-> JSON {"outbox":[lines since N], "last":N', "inbox_total":K}
   POST /tasks       -> {title,detail}: queue a task for MalO; echoes "TASK <id> queued:" to inbox (wakes her)
   GET  /tasks       -> {"seq":K,"tasks":[...]}: all tasks + last notes (app polls this for progress)
   GET  /shot        -> fresh spectacle PNG of the current screen (no window changes)
-  GET  /state       -> JSON: contents of /tmp/malo_state.json if present
+  GET  /state       -> JSON: contents of <MALO_DATA>/state.json if present
   GET  /health      -> uptime, MC-bridge liveness, state-file age
 
 Outbox convention: MalO appends one line per user-facing message to
-/tmp/malo_outbox.txt; this server just serves that file.
+<MALO_DATA>/outbox.txt; this server just serves that file.
 """
 import hashlib
 import json, os, secrets, shutil, subprocess, time, urllib.parse
@@ -23,9 +23,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("MALO_LINK_PORT", "8377"))
 TOKEN_FILE = os.path.expanduser("~/.config/malo_link_token")
-INBOX = "/tmp/malo_inbox.txt"
-OUTBOX = "/tmp/malo_outbox.txt"
-STATE = "/tmp/malo_state.json"
+DATA_DIR = os.environ.get("MALO_DATA", os.path.expanduser("~/.malo/data"))
+os.makedirs(DATA_DIR, exist_ok=True)
+INBOX = os.path.join(DATA_DIR, "inbox.txt")
+OUTBOX = os.path.join(DATA_DIR, "outbox.txt")
+STATE = os.path.join(DATA_DIR, "state.json")
 # MALO-BUNDLE v1: staging area for agent-state transfers + single-writer lease.
 STAGING = os.environ.get("MALO_STAGING", os.path.expanduser("~/.malo/staging"))
 LEASE_FILE = os.path.expanduser("~/.malo/lease.json")
@@ -198,7 +200,7 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif u.path == "/shot":
-            tmp = f"/tmp/malo_shot_{int(time.time())}.png"
+            tmp = os.path.join(DATA_DIR, f"shot_{int(time.time())}.png")
             try:
                 subprocess.run(["spectacle", "-b", "-n", "-o", tmp],
                                env=SHOT_ENV, timeout=15)
