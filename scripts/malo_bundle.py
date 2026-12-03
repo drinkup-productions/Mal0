@@ -50,6 +50,8 @@ SOURCES = [
     (f"{AVATAR}/lora/adapter/malo-lora.gguf", "lora/malo-lora.gguf"),
 ]
 DOCS_DIR = os.path.join(REPO, "docs")     # -> project/docs/<name>
+# credentials/data files never ship in a bundle — docs are markdown source
+DOCS_EXCLUDE = {"winai-box.txt"}
 SCRIPTS_DIR = os.path.join(REPO, "scripts")  # -> workspace/scripts/<name> (source only)
 SESSIONS_DIR = f"{HOME}/.omp/agent/sessions"       # -> sessions/<...>
 AGENT_DB = f"{HOME}/.omp/agent/agent.db"           # sqlite snapshot -> harness/agent.db
@@ -71,6 +73,8 @@ def _collect(with_sessions=True):
             files.append((src, rel, None))
     if os.path.isdir(DOCS_DIR):
         for name in sorted(os.listdir(DOCS_DIR)):
+            if name in DOCS_EXCLUDE:
+                continue
             p = os.path.join(DOCS_DIR, name)
             if os.path.isfile(p):
                 files.append((p, f"project/docs/{name}", None))

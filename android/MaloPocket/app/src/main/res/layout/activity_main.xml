@@ -127,19 +127,11 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
-            <ScrollView android:id="@+id/chatScroll"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1">
-                <LinearLayout android:id="@+id/chatLog"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"/>
-            </ScrollView>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
                 android:orientation="horizontal">
                 <EditText android:id="@+id/etMsg"
                     android:layout_width="0dp"
@@ -152,6 +144,15 @@
                     android:layout_height="wrap_content"
                     android:text="send"/>
             </LinearLayout>
+            <ScrollView android:id="@+id/chatScroll"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+                <LinearLayout android:id="@+id/chatLog"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"/>
+            </ScrollView>
         </LinearLayout>
     </LinearLayout>
 
